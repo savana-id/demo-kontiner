@@ -1,0 +1,81 @@
+# shop: sample e-commerce app (Node.js/Express) backed by PostgreSQL.
+#
+# One-time setup on the master (operator context), before the first deploy:
+#
+#   kt secret set shop db \
+#     --from-literal db_password=$(openssl rand -hex 24)
+#
+# CI replaces IMAGE_PLACEHOLDER with ghcr.io/<owner>/<repo>:<git sha>
+# and applies this file with the Kontiner deploy action.
+#
+# Networking: the app reaches PostgreSQL by its workload name, postgres,
+# which resolves only inside this Box. The database has no Service, so
+# nothing outside the Box can connect to it.
+apiVersion: kontiner.io/v1alpha1
+kind: Box
+metadata:
+  name: shop
+spec:
+  members:
+    - { kind: Volume, name: shop-postgres-data }
+    - { kind: Workload, name: postgres }
+    - { kind: Workload, name: web }
+    - { kind: Service, name: web }
+---
+# PostgreSQL 17. The official image starts as root and drops to postgres
+# itself; Kontiner workloads have no capabilities, so start as postgres.
+apiVersion: kontiner.io/v1alpha1
+kind: Workload
+metadata:
+  name: postgres
+spec:
+  image: docker.io/library/postgres:17-alpine
+  user: postgres
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi, pids: 128 }
+  volumes:
+    - { name: shop-postgres-data, mountPath: /var/lib/postgresql/data }
+  secrets:
+    - { ref: db, mountPath: /run/secrets/db }
+  env:
+    - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+    - { name: POSTGRES_USER, value: shop }
+    - { name: POSTGRES_DB, value: shop }
+    - { name: POSTGRES_PASSWORD_FILE, value: /run/secrets/db/db_password }
+  progressDeadline: 10m
+---
+apiVersion: kontiner.io/v1alpha1
+kind: Workload
+metadata:
+  name: web
+spec:
+  image: IMAGE_PLACEHOLDER
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 96Mi }
+    limits: { cpu: 500m, memory: 256Mi, pids: 128 }
+  secrets:
+    - { ref: db, mountPath: /run/secrets/db }
+  env:
+    - { name: DB_HOST, value: postgres }
+    - { name: DB_NAME, value: shop }
+    - { name: DB_USER, value: shop }
+    - { name: DB_PASSWORD_FILE, value: /run/secrets/db/db_password }
+  readiness: { path: /ready, port: 8080 }
+  rollout: { maxSurge: 1, maxUnavailable: 0 }
+  progressDeadline: 10m
+---
+# Opens the shop on every worker at http://WORKER_IP:30080/
+apiVersion: kontiner.io/v1alpha1
+kind: Service
+metadata:
+  name: web
+spec:
+  workload: web
+  protocol: http
+  port: 80
+  targetPort: 8080
+  type: NodePort
+  nodePort: 30080

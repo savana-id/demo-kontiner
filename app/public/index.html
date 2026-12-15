@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Toko Demo · Kontiner</title>
+  <style>
+    :root { --fg:#1d1d1f; --muted:#6b6b70; --line:#e4e4e7; --accent:#2563eb; --bg:#fafafa; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:15px/1.5 system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+    header { padding:16px 24px; border-bottom:1px solid var(--line); background:#fff; display:flex; justify-content:space-between; align-items:center; }
+    header small { color:var(--muted); }
+    main { display:grid; grid-template-columns: 1fr 320px; gap:24px; padding:24px; max-width:1100px; margin:auto; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:16px; }
+    .card, aside { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; }
+    .card h3 { margin:0 0 4px; font-size:16px; }
+    .card p { margin:0 0 12px; color:var(--muted); font-size:13px; min-height:38px; }
+    .row { display:flex; justify-content:space-between; align-items:center; }
+    .price { font-weight:600; font-variant-numeric: tabular-nums; }
+    .stock { font-size:12px; color:var(--muted); }
+    button { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:7px 12px; cursor:pointer; font:inherit; }
+    button:disabled { background:#a1a1aa; cursor:default; }
+    input { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; font:inherit; margin-bottom:8px; }
+    aside h2 { margin-top:0; font-size:17px; }
+    ul { list-style:none; padding:0; margin:0 0 12px; }
+    li { display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+    #msg { font-size:13px; margin-top:8px; }
+    @media (max-width: 760px) { main { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Toko Demo</strong>
+    <small id="ver">running on Kontiner</small>
+  </header>
+  <main>
+    <section class="grid" id="products"></section>
+    <aside>
+      <h2>Cart</h2>
+      <ul id="cart"><li><span>Empty</span></li></ul>
+      <div class="row"><span>Total</span><span class="price" id="total">Rp0</span></div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+      <input id="name" placeholder="Your name">
+      <input id="email" placeholder="Email" type="email">
+      <button id="checkout" disabled>Checkout</button>
+      <div id="msg"></div>
+    </aside>
+  </main>
+  <script>
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const rp = (c) => 'Rp' + c.toLocaleString('id-ID');
+    const cart = new Map();
+    let products = [];
+
+    async function load() {
+      products = await (await fetch('/api/products')).json();
+      document.getElementById('products').innerHTML = products.map((p) => `
+        <div class="card">
+          <h3>${esc(p.name)}</h3>
+          <p>${esc(p.description)}</p>
+          <div class="row">
+            <div><div class="price">${rp(p.price_cents)}</div><div class="stock">${p.stock} in stock</div></div>
+            <button data-id="${p.id}" ${p.stock ? '' : 'disabled'}>Add</button>
+          </div>
+        </div>`).join('');
+      fetch('/api/info').then((r) => r.json()).then((i) => {
+        document.getElementById('ver').textContent = 'running on Kontiner · ' + i.version;
+      });
+    }
+
+    function render() {
+      const ul = document.getElementById('cart');
+      let total = 0;
+      ul.innerHTML = [...cart].map(([id, q]) => {
+        const p = products.find((x) => x.id === id);
+        total += p.price_cents * q;
+        return `<li><span>${q} × ${esc(p.name)}</span><span>${rp(p.price_cents * q)}</span></li>`;
+      }).join('') || '<li><span>Empty</span></li>';
+      document.getElementById('total').textContent = rp(total);
+      document.getElementById('checkout').disabled = cart.size === 0;
+    }
+
+    document.getElementById('products').addEventListener('click', (e) => {
+      const id = Number(e.target.dataset.id);
+      if (!id) return;
+      cart.set(id, (cart.get(id) || 0) + 1);
+      render();
+    });
+
+    document.getElementById('checkout').addEventListener('click', async () => {
+      const msg = document.getElementById('msg');
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: document.getElementById('name').value,
+          customer_email: document.getElementById('email').value,
+          items: [...cart].map(([product_id, quantity]) => ({ product_id, quantity })),
+        }),
+      });
+      const body = await res.json();
+      if (res.ok) {
+        msg.textContent = `Order #${body.id} placed: ${rp(body.total_cents)}`;
+        cart.clear(); render(); load();
+      } else {
+        msg.textContent = body.error || 'Checkout failed';
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  KONTINER_VERSION: v0.1.7
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: meta
+        run: |
+          repo="${GITHUB_REPOSITORY,,}"
+          echo "image=ghcr.io/${repo}:${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: app
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}
+            ghcr.io/${{ github.repository_owner }}/demo-kontiner:latest
+          build-args: APP_VERSION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    # One deploy per Box at a time: a newer push waits instead of failing
+    # with "another operation is in progress" (exit code 5).
+    concurrency:
+      group: deploy-shop
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Pin the image in the manifest
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+        run: |
+          sed -i "s|IMAGE_PLACEHOLDER|${IMAGE}|" deploy/box.yaml
+          grep -n "image:" deploy/box.yaml
+
+      - id: deploy
+        uses: savana-id/kontiner@v0.1.7
+        with:
+          kontiner-version: ${{ env.KONTINER_VERSION }}
+          manifest: deploy/box.yaml
+          server: ${{ secrets.KONTINER_SERVER }}
+          ca-cert: ${{ secrets.KONTINER_CA_CERT }}
+          client-cert: ${{ secrets.KONTINER_CLIENT_CERT }}
+          client-key: ${{ secrets.KONTINER_CLIENT_KEY }}
+          timeout: 15m
+
+      - if: always()
+        env:
+          BOX: ${{ steps.deploy.outputs.box }}
+          OPERATION: ${{ steps.deploy.outputs.operation-id }}
+          STATUS: ${{ steps.deploy.outputs.status }}
+        run: echo "Box $BOX, operation $OPERATION, status $STATUS"
