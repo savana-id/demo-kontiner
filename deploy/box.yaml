@@ -21,6 +21,7 @@ spec:
     - { kind: Workload, name: postgres }
     - { kind: Workload, name: web }
     - { kind: Service, name: web }
+    - { kind: Ingress, name: web }
 ---
 # PostgreSQL 17. The official image starts as root and drops to postgres
 # itself; Kontiner workloads have no capabilities, so start as postgres.
@@ -79,3 +80,18 @@ spec:
   targetPort: 8080
   type: NodePort
   nodePort: 30080
+---
+# Public hostname through the cluster's Traefik (kt setup traefik).
+# Point demo-kt.pinuspintar.com's DNS at the worker running Traefik.
+# Served over plain HTTP until the Secret web-tls exists. Once it is created,
+# Traefik serves HTTPS and redirects HTTP there, with no redeploy needed:
+#   kt secret set shop web-tls --from-file tls.crt=fullchain.pem --from-file tls.key=privkey.pem
+apiVersion: kontiner.io/v1alpha1
+kind: Ingress
+metadata:
+  name: web
+spec:
+  host: demo-kt.pinuspintar.com
+  path: /
+  service: web
+  tlsRef: web-tls
