@@ -3,6 +3,8 @@
 A sample e-commerce app deployed to a [Kontiner](https://github.com/savana-id/kontiner)
 cluster from GitHub Actions.
 
+**Live demo:** https://demo-kt.pinuspintar.com/
+
 - **app/**: Node.js (Express) storefront and REST API: products, cart, and checkout
   with transactional stock checks. Schema migrations and seed data run on startup.
 - **deploy/box.yaml**: the Kontiner Box `shop`. It holds PostgreSQL 17 with a
