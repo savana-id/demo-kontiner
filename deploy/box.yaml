@@ -5,6 +5,12 @@
 #   kt secret set shop db \
 #     --from-literal db_password=$(openssl rand -hex 24)
 #
+#   # Pull credentials for the private ghcr.io package (read:packages only):
+#   printf %s "$GHCR_PULL_TOKEN" > /tmp/ghcr-token
+#   kt secret set shop ghcr --from-literal registry=ghcr.io \
+#     --from-literal username=<github-user> --from-file password=/tmp/ghcr-token
+#   rm /tmp/ghcr-token
+#
 # CI replaces IMAGE_PLACEHOLDER with ghcr.io/<owner>/<repo>:<git sha>
 # and applies this file with the Kontiner deploy action.
 #
@@ -53,7 +59,13 @@ metadata:
   name: web
 spec:
   image: IMAGE_PLACEHOLDER
-  replicas: 2
+  # The image is in a private ghcr.io package. The worker running each
+  # instance gets these credentials from the master just before the pull;
+  # no node needs its own registry login. Rotating the Secret takes effect
+  # on the next pull, without a redeploy.
+  imagePullSecrets:
+    - ref: ghcr
+  replicas: 1
   resources:
     requests: { cpu: 100m, memory: 96Mi }
     limits: { cpu: 500m, memory: 256Mi, pids: 128 }
