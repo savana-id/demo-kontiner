@@ -65,7 +65,7 @@ spec:
   # on the next pull, without a redeploy.
   imagePullSecrets:
     - ref: ghcr
-  replicas: 2
+  replicas: 1
   resources:
     requests: { cpu: 100m, memory: 96Mi }
     limits: { cpu: 500m, memory: 256Mi, pids: 128 }

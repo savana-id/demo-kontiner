@@ -8,7 +8,7 @@ cluster from GitHub Actions.
 - **app/**: Node.js (Express) storefront and REST API: products, cart, and checkout
   with transactional stock checks. Schema migrations and seed data run on startup.
 - **deploy/box.yaml**: the Kontiner Box `shop`. It holds PostgreSQL 17 with a
-  persistent volume, the `web` workload (2 replicas), a NodePort Service on `:30080`,
+  persistent volume, the `web` workload (1 replica), a NodePort Service on `:30080`,
   and an Ingress for `demo-kt.pinuspintar.com` (TLS from the Secret `web-tls`, once it exists).
 - **.github/workflows/deploy.yml**: on push to `main`, builds the image and pushes it
   to `ghcr.io/savana-id/demo-kontiner:<sha>`. It then pins that tag in the manifest and
